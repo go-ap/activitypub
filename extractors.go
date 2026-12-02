@@ -1,5 +1,11 @@
 package activitypub
 
+import (
+	"net/http"
+	"path/filepath"
+	"strings"
+)
+
 func PreferredNameOf(it Item) string {
 	if !IsObject(it) {
 		return ""
@@ -60,4 +66,52 @@ func NameOf(it Item) string {
 		})
 	}
 	return name
+}
+
+func ActorOf(act Item) (it Item, err error) {
+	err = OnIntransitiveActivity(act, func(act *IntransitiveActivity) error {
+		it = act.Actor
+		return nil
+	})
+	return it, err
+}
+
+func OriginOf(act Item) (it Item, err error) {
+	err = OnIntransitiveActivity(act, func(act *IntransitiveActivity) error {
+		it = act.Origin
+		return nil
+	})
+	return it, err
+}
+
+func TargetOf(act Item) (it Item, err error) {
+	err = OnIntransitiveActivity(act, func(act *IntransitiveActivity) error {
+		it = act.Target
+		return nil
+	})
+	return it, err
+}
+
+func ObjectOf(act Item) (it Item, err error) {
+	err = OnActivity(act, func(act *Activity) error {
+		it = act.Object
+		return nil
+	})
+	return it, err
+}
+
+func RequestIRI(r *http.Request) IRI {
+	if r == nil {
+		return ""
+	}
+	proto := "https"
+	if r.TLS == nil {
+		proto = "http"
+	}
+	reqURI := r.RequestURI
+	if !strings.HasPrefix(reqURI, "/") {
+		reqURI = filepath.Join("/", reqURI)
+	}
+	// NOTE(marius): here we might still want to have Host vs. X-Forwarded-Host logic.
+	return IRI(proto + "://" + r.Host + reqURI)
 }

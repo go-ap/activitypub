@@ -1,6 +1,12 @@
 package activitypub
 
-import "testing"
+import (
+	"crypto/tls"
+	"net/http"
+	"testing"
+
+	"github.com/google/go-cmp/cmp"
+)
 
 func TestContentOf(t *testing.T) {
 	tests := []struct {
@@ -281,6 +287,189 @@ func TestSummaryOf(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			if got := SummaryOf(tt.arg); got != tt.want {
 				t.Errorf("SummaryOf() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestActorOf(t *testing.T) {
+	tests := []struct {
+		name    string
+		act     Item
+		wantIt  Item
+		wantErr error
+	}{
+		{
+			name: "empty",
+		},
+		{
+			name:   "intransitive activity with actor",
+			act:    &IntransitiveActivity{Actor: IRI("http://example.com/~jdoe")},
+			wantIt: IRI("http://example.com/~jdoe"),
+		},
+		{
+			name:   "activity with actor",
+			act:    &Activity{Actor: &Actor{ID: "http://example.com/~jdoe", Type: PersonType}},
+			wantIt: &Actor{ID: "http://example.com/~jdoe", Type: PersonType},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			gotIt, err := ActorOf(tt.act)
+			if !cmp.Equal(err, tt.wantErr, EquateWeakErrors) {
+				t.Errorf("ActorOf() error = %s", cmp.Diff(tt.wantErr, err, EquateWeakErrors))
+				return
+			}
+			if !cmp.Equal(gotIt, tt.wantIt) {
+				t.Errorf("ActorOf() gotIt = %s", cmp.Diff(tt.wantIt, gotIt))
+			}
+		})
+	}
+}
+
+func TestOriginOf(t *testing.T) {
+	tests := []struct {
+		name    string
+		act     Item
+		wantIt  Item
+		wantErr error
+	}{
+		{
+			name: "empty",
+		},
+		{
+			name:   "question with origin",
+			act:    &Question{Origin: IRI("http://example.com/question-origin")},
+			wantIt: IRI("http://example.com/question-origin"),
+		},
+		{
+			name:   "intransitive activity with origin",
+			act:    &IntransitiveActivity{Origin: IRI("http://example.com/origin")},
+			wantIt: IRI("http://example.com/origin"),
+		},
+		{
+			name:   "origin",
+			act:    &Move{Target: IRI("http://example.com/target"), Origin: &Collection{ID: "http://example.com/origin", Type: CollectionType}},
+			wantIt: &Collection{ID: "http://example.com/origin", Type: CollectionType},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			gotIt, err := OriginOf(tt.act)
+			if !cmp.Equal(err, tt.wantErr, EquateWeakErrors) {
+				t.Errorf("OriginOf() error = %s", cmp.Diff(tt.wantErr, err, EquateWeakErrors))
+				return
+			}
+			if !cmp.Equal(gotIt, tt.wantIt) {
+				t.Errorf("OriginOf() gotIt = %s", cmp.Diff(tt.wantIt, gotIt))
+			}
+		})
+	}
+}
+
+func TestTargetOf(t *testing.T) {
+	tests := []struct {
+		name    string
+		act     Item
+		wantIt  Item
+		wantErr error
+	}{
+		{
+			name: "empty",
+		},
+		{
+			name:   "question with target",
+			act:    &Question{Target: IRI("http://example.com/question-target")},
+			wantIt: IRI("http://example.com/question-target"),
+		},
+		{
+			name:   "intransitive activity with target",
+			act:    &IntransitiveActivity{Target: &Collection{ID: "http://example.com/target"}},
+			wantIt: &Collection{ID: "http://example.com/target"},
+		},
+		{
+			name:   "target",
+			act:    &Add{Target: IRI("http://example.com/collection")},
+			wantIt: IRI("http://example.com/collection"),
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			gotIt, err := TargetOf(tt.act)
+			if !cmp.Equal(err, tt.wantErr, EquateWeakErrors) {
+				t.Errorf("TargetOf() error = %s", cmp.Diff(tt.wantErr, err, EquateWeakErrors))
+				return
+			}
+			if !cmp.Equal(gotIt, tt.wantIt) {
+				t.Errorf("TargetOf() gotIt = %s", cmp.Diff(tt.wantIt, gotIt))
+			}
+		})
+	}
+}
+
+func TestObjectOf(t *testing.T) {
+	tests := []struct {
+		name    string
+		act     Item
+		wantIt  Item
+		wantErr error
+	}{
+		{
+			name: "empty",
+		},
+		{
+			name:   "object",
+			act:    &Create{Object: &Object{ID: "http://example.com"}},
+			wantIt: &Object{ID: "http://example.com"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			gotIt, err := ObjectOf(tt.act)
+			if !cmp.Equal(err, tt.wantErr, EquateWeakErrors) {
+				t.Errorf("ObjectOf() error = %s", cmp.Diff(tt.wantErr, err, EquateWeakErrors))
+				return
+			}
+			if !cmp.Equal(gotIt, tt.wantIt) {
+				t.Errorf("ObjectOf() gotIt = %s", cmp.Diff(tt.wantIt, gotIt))
+			}
+		})
+	}
+}
+
+func TestRequestIRI(t *testing.T) {
+	tests := []struct {
+		name string
+		r    *http.Request
+		want IRI
+	}{
+		{
+			name: "empty",
+			r:    nil,
+			want: "",
+		},
+		{
+			name: "http example",
+			r: &http.Request{
+				Host:       "example.com",
+				RequestURI: "/test?foo=bar",
+			},
+			want: "http://example.com/test?foo=bar",
+		},
+		{
+			name: "https example",
+			r: &http.Request{
+				TLS:        new(tls.ConnectionState),
+				Host:       "example.com",
+				RequestURI: "?baz=1",
+			},
+			want: "https://example.com/?baz=1",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := RequestIRI(tt.r); got != tt.want {
+				t.Errorf("RequestIRI() = %v, want %v", got, tt.want)
 			}
 		})
 	}
